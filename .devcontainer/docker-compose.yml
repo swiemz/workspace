@@ -1,0 +1,12 @@
+version: "3.8"
+
+services:
+  app:
+    image: mafudge/ist356:latest
+    volumes:
+      - ..:/workspace:cached
+    ports:
+      - "38888:8888" # jupyter
+      - "38501:8501" # streamlit
+      - "38000:8000" # fastapi
+    command: sleep infinity

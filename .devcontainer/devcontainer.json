@@ -1,0 +1,40 @@
+{
+  "name": "IST356 Project",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "postCreateCommand": "pip install --no-cache-dir -r requirements.txt",
+  "forwardPorts": [
+    38888,
+    38501,
+    38000,
+    6080
+  ],
+  "portsAttributes": {
+    "8888": {
+      "label": "Jupyter"
+    },
+    "8501": {
+      "label": "Streamlit"
+    },
+    "8000": {
+      "label": "FastAPI"
+    },
+    "6080": {
+      "label": "Desktop (noVNC) - watch Playwright browsers here",
+      "onAutoForward": "notify"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter"
+      ],
+      "settings": {
+        "python.testing.pytestEnabled": true,
+        "python.defaultInterpreterPath": "/usr/local/bin/python"
+      }
+    }
+  }
+}
