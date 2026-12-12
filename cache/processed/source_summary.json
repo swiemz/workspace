@@ -1,0 +1,23 @@
+{
+  "readiness_source": "https://services6.arcgis.com/bdPqSfflsdgFRVVM/arcgis/rest/services/Kindergarten_Readiness_by_Census_Block_2025/FeatureServer/0/query?outFields=*&where=1%3D1&f=geojson",
+  "readiness_records": 57,
+  "readiness_only_tract_labels": 2,
+  "readiness_output": "cache/processed/readiness_by_tract.csv",
+  "lead_source": "https://onondaga.gov/health-lead/wp-content/uploads/sites/197/2025/06/LeadTesting.xlsx",
+  "lead_records": 420,
+  "lead_tracts": 60,
+  "lead_only_tract_labels": 5,
+  "lead_years": [
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019
+  ],
+  "lead_suppressed_records": 22,
+  "lead_output": "cache/processed/lead_by_tract_year.csv",
+  "shared_tract_labels": 55,
+  "summary_output": "cache/processed/source_summary.json"
+}
