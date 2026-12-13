@@ -11,17 +11,29 @@ import geopandas as gpd
 import streamlit as st
 from streamlit_folium import folium_static
 
+GROUP_COLORS = {
+    "High lead, low readiness": "#b2182b",
+    "High lead, higher readiness": "#ef8a62",
+    "Lower lead, low readiness": "#67a9cf",
+    "Lower lead, higher readiness": "#d1e5f0",
+}
+
+
+def percent(x):
+    return f"{x * 100:.0f}%"
+
+
 st.title("Syracuse: Lead Exposure and Kindergarten Readiness")
 st.markdown(
-    "Which census tracts are hit by both problems? Each tract is ranked on "
-    "elevated blood lead (2019) and on kindergarten readiness (2026), and the two "
-    "ranks are combined. Grey tracts don't have enough data to rank."
+    "Are tracts with more elevated blood lead also less ready for kindergarten? "
+    "Each tract is compared with the middle (median) tract on both measures. "
+    "Grey tracts don't have enough data to compare."
 )
 
 HERE = Path(__file__).resolve().parent  # code/
 tracts = gpd.read_file(HERE / "data" / "tracts_clean.geojson").to_crs(4326)
 
-# ---- choices ----
+# ---- choice ----
 st.sidebar.header("Options")
 group = st.sidebar.selectbox(
     "Readiness measure",
@@ -32,49 +44,62 @@ ready_col = {
     "Students in poverty": "ready_poverty",
     "Students not in poverty": "ready_nonpoverty",
 }[group]
-view = st.sidebar.selectbox("Map shows", ["Combined", "Lead only", "Readiness gap only"])
-lead_weight = st.sidebar.slider("Weight on lead (Combined only)", 0.0, 1.0, 0.5, 0.05)
 
-# ---- score: percentile rank among tracts with enough data ----
-usable = (~tracts["insufficient_data"].astype(bool)) & tracts[ready_col].notna() & tracts["lead_rate"].notna()
-tracts["lead_rank"] = tracts.loc[usable, "lead_rate"].rank(pct=True)
-tracts["not_ready_rank"] = (1 - tracts.loc[usable, ready_col]).rank(pct=True)  # low readiness = worse
-tracts["combined"] = lead_weight * tracts["lead_rank"] + (1 - lead_weight) * tracts["not_ready_rank"]
+# ---- split into usable and grey tracts ----
+is_usable = (~tracts["insufficient_data"].astype(bool)) & tracts[ready_col].notna() & tracts["lead_rate"].notna()
+usable = tracts[is_usable].copy()
+grey = tracts[~is_usable]
 
-score_col = {"Combined": "combined", "Lead only": "lead_rank", "Readiness gap only": "not_ready_rank"}[view]
-tracts["score"] = tracts[score_col].round(2)
-tracts["lead_pct"] = (tracts["lead_rate"] * 100).round(1)
-tracts["ready_pct"] = (tracts[ready_col] * 100).round(1)
+if len(usable) < 4:
+    st.warning("Not enough tracts with data for this selection.")
+    st.stop()
 
-# ---- summary numbers ----
-col1, col2, col3 = st.columns(3)
-col1.metric("Tracts on the map", len(tracts))
-col2.metric("Tracts ranked", int(tracts["score"].notna().sum()))
-col3.metric("Greyed out (insufficient data)", int(tracts["score"].isna().sum()))
+# ---- group each usable tract: above/below the median on each measure ----
+high_lead = usable["lead_rate"] > usable["lead_rate"].median()
+low_ready = usable[ready_col] < usable[ready_col].median()
 
-# ---- map ----
-st.subheader(f"{view} score (0 = lowest, 1 = highest)")
-map_df = tracts[["census_tract", "lead_pct", "ready_pct", "student_count", "insufficient_reason", "score", "geometry"]]
-m = map_df.explore(
-    column="score",
-    cmap="YlOrRd",
-    vmin=0,
-    vmax=1,
-    tooltip=["census_tract", "lead_pct", "ready_pct", "student_count", "score", "insufficient_reason"],
-    missing_kwds={"color": "lightgrey", "label": "Insufficient data"},
+usable["Group"] = "Lower lead, higher readiness"
+usable.loc[~high_lead & low_ready, "Group"] = "Lower lead, low readiness"
+usable.loc[high_lead & ~low_ready, "Group"] = "High lead, higher readiness"
+usable.loc[high_lead & low_ready, "Group"] = "High lead, low readiness"
+
+usable["Tract"] = usable["census_tract"]
+usable["Elevated lead"] = usable["lead_rate"].map(percent)
+usable["Kindergarten ready"] = usable[ready_col].map(percent)
+
+# ---- summary ----
+col1, col2 = st.columns(2)
+col1.metric("Tracts compared", len(usable))
+col2.metric("Greyed out (not enough data)", len(grey))
+
+st.markdown(
+    f"**{low_ready[high_lead].mean():.0%}** of higher-lead tracts have below-median readiness, "
+    f"compared with **{low_ready[~high_lead].mean():.0%}** of lower-lead tracts."
+)
+
+# ---- map: grey layer has geometry only, so no data can show ----
+m = None
+if len(grey) > 0:
+    m = grey[["geometry"]].explore(color="lightgrey", tooltip=False, popup=False)
+
+m = usable[["Tract", "Elevated lead", "Kindergarten ready", "Group", "geometry"]].explore(
+    m=m,
+    column="Group",
+    categorical=True,
+    categories=list(GROUP_COLORS),
+    cmap=list(GROUP_COLORS.values()),
+    tooltip=["Tract", "Elevated lead", "Kindergarten ready"],
+    legend=True,
 )
 folium_static(m, width=900, height=600)
 
-# ---- top tracts ----
-st.subheader("Highest-scoring tracts")
-top = tracts.dropna(subset=["score"]).sort_values("score", ascending=False).head(10)
-st.dataframe(
-    top[["census_tract", "lead_pct", "ready_pct", "student_count", "score"]],
-    hide_index=True,
-)
+# ---- tracts with both problems ----
+st.subheader("Higher lead and lower readiness")
+both = usable[usable["Group"] == "High lead, low readiness"].sort_values("lead_rate", ascending=False)
+st.dataframe(both[["Tract", "Elevated lead", "Kindergarten ready"]], hide_index=True)
 
 st.caption(
     "Lead = % of tested children with elevated blood lead (5+ ug/dL), 2019. "
-    "Ready = % of assessed kindergarteners ready, 2026. Ranks show position among "
-    "ranked tracts, not size of the difference. Area patterns don't describe individual children."
+    "Ready = % of assessed kindergarteners ready, 2026. 'High' and 'low' mean above or "
+    "below the median tract. Area patterns don't describe individual children or show cause."
 )
