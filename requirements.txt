@@ -9,3 +9,4 @@ mapclassify
 matplotlib
 folium
 streamlit-folium
+clean

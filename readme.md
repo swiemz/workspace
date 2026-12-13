@@ -1,55 +1,67 @@
-# IST356 Project
+# Lead Exposure and Kindergarten Readiness in Syracuse
 
-This is an **empty project repository**. Fork it to start your IST356 project. It has the same development environment as the course repository and the assignments, so everything you used in class (Python, pandas, Streamlit, FastAPI, Playwright, Jupyter, pytest) is ready to go.
+A data pipeline and Streamlit app for IST356. It combines two census-tract datasets to ask
+whether tracts with more elevated blood lead levels also have fewer kindergarteners ready for school.
 
-**Project details, requirements, what to turn in, and the rubric are in the syllabus:**
-https://mafudge.github.io/ist356/syllabus.html#project
+## Data sources
 
-## Getting Started
+| Source | What it holds | Year used |
+|---|---|---|
+| [Elevated Blood Lead Levels Among Tested Children by Census Tract, Syracuse, NY (Onondaga County Health Department)](https://onondaga.gov/health-lead/wp-content/uploads/sites/197/2025/06/LeadTesting.xlsx) | % of tested children under 18 with blood lead of 5+ ug/dL, by tract and year (2013-2019) | 2019 (most recent) |
+| Kindergarten readiness by tract (GeoJSON) - `https://services6.arcgis.com/bdPqSfflsdgFRVVM/arcgis/rest/services/Kindergarten_Readiness_by_Census_Block_2025/FeatureServer/0/query?outFields=*&where=1%3D1&f=geojson` | Share of assessed students who are ready / not ready, split by poverty status, with tract shapes | 2026 |
 
-1. Fork this repository to your own GitHub account.
-2. Open your fork in a GitHub Codespace, or clone it and choose **Reopen in Container** in VS Code (you need Docker Desktop). It uses the same `mafudge/ist356` image as the course.
-3. If your project needs a package the image doesn't have, add it to `requirements.txt`. It is installed when the container is created, or you can run `pip install -r requirements.txt` yourself.
+## How the pipeline works
 
-## Folder Layout
+1. **Source files** are downloaded and normalized into `cache/processed/` (`code/project.py`, if you use it).
+2. **Cleaning** (`code/clean.py`):
+   - Lead: drop footnote rows, keep 2019, keep suppressed values as missing (never zero).
+   - Readiness: rename the truncated GeoJSON columns, turn records whose four shares don't sum to 1 into missing values, derive readiness rates (overall, poverty, non-poverty).
+   - Tract numbers are strings with whitespace removed, so `5.01` matches `5.01`.
+3. **Merge** (`code/run_pipeline.py`): lead is joined onto the readiness shapes by tract number (one row per tract). Each tract gets `insufficient_data` and a reason.
+4. **Output**: `code/data/tracts_clean.geojson`, read by the app.
 
-| Folder / File | What goes there |
-| --- | --- |
-| `code/` | Your project's Python code. `code/project.py` is a small example; replace it with your own. |
-| `tests/` | Your tests. `test_unit.py` and `test_smoke.py` are examples to copy. |
-| `cache/` | Files your programs save, such as data you download and the output of each pipeline step. |
-| `requirements.txt` | Any extra packages your project needs. |
+A tract is **insufficient data** if its readiness data is missing, it has 20 or fewer assessed students, its lead value is suppressed (fewer than 10 children tested), or it has no lead data. These tracts are shown in grey with no data.
 
-## Running Your Code
+## Run it
 
-These are the same launch configurations as the course repo. From the VS Code **Run and Debug** panel, open a file and choose:
+From the top folder:
 
-- **Python Debugger: Current File** runs the open file as a Python program.
-- **Streamlit Run: Current File** runs the open file as a Streamlit app.
-- **FastAPI Run: Current File** runs the open file as a FastAPI app with auto-reload.
-
-From a terminal, run the commands from the repository root:
-
-```bash
-python code/project.py
-streamlit run code/your_app.py
+```
+python -m pip install -r requirements.txt
+python code/run_pipeline.py
+python -m streamlit run code/app.py
 ```
 
-## Running Tests
+- **Map page** (`code/app.py`): each tract is compared with the median tract on lead and on readiness and placed in one of four groups. The page reports the share of higher-lead tracts that have below-median readiness, next to the same share for lower-lead tracts.
+- **Explore page** (`code/pages/explore.py`): data quality, why tracts were greyed out, and a scatter plot with correlation.
 
-The tests work the same way as in the assignments. Use the **Testing** panel in VS Code, or run this from the repository root:
+## Tests
 
-```bash
-pytest tests
+```
+python -m pytest
 ```
 
-There are two kinds of example tests:
+`tests/test_clean.py` checks the cleaning and merge rules on small sample data.
+`tests/test_pipeline_output.py` checks the output file and is skipped until the pipeline has run.
 
-- **Unit tests** (`tests/test_unit.py`) check one function at a time on small inputs you can work out by hand.
-- **Smoke tests** (`tests/test_smoke.py`) run a whole program and check that it finishes without crashing.
+## Project layout
 
-`conftest.py` makes the modules in `code/` importable from your tests (`from project import word_count`). It also runs every test from the repository root, so paths like `cache/data.csv` work the same in your tests and your programs.
+```
+code/
+  app.py              Streamlit map page
+  clean.py            cleaning and merge functions
+  run_pipeline.py     builds code/data/tracts_clean.geojson
+  project.py          download and normalize source files
+  pages/explore.py    data exploration page
+  data/               raw GeoJSON/Excel and pipeline output
+cache/processed/      normalized CSV files
+tests/                pytest tests
+exploratory.ipynb     exploratory version of the analysis
+```
 
-## Your README
+## Limitations
 
-When you turn in your project, replace this file with your own `README.md`. See the syllabus for what it must include.
+- The two measures come from different years (lead 2019, readiness 2026) and different groups (children under 18 tested for lead vs. kindergarteners assessed).
+- Many tracts have few assessed students, so their readiness shares are unstable; those tracts are excluded from comparisons.
+- "High" and "low" mean above or below the median tract, which is an arbitrary cutoff.
+- Results describe tracts, not individual children, and a relationship between lead and readiness does not show that one causes the other. Both are linked to factors such as poverty and housing age.
