@@ -65,3 +65,7 @@ exploratory.ipynb     exploratory version of the analysis
 - Many tracts have few assessed students, so their readiness shares are unstable; those tracts are excluded from comparisons.
 - "High" and "low" mean above or below the median tract, which is an arbitrary cutoff.
 - Results describe tracts, not individual children, and a relationship between lead and readiness does not show that one causes the other. Both are linked to factors such as poverty and housing age.
+
+## AI Use:
+-I used my Syracuse Claude account for heavy support in coding, using my ideas and the structure from previous assignments to help guide my suggestions. I used it heavily in the creation phase, and did more of the heavy lifting when it came to making visual changes and editing the style of my streamlit outputs.
+
